@@ -508,10 +508,27 @@ void GaitEngine::updateFeedback(Scalar dt, const Vec2& commandedOverGround, cons
         correction_saturated = true;
     }
 
+    // A change of command (setting off, stopping, starting to turn) lurches the body until the walk
+    // catches up with it, and the capture point reads that as a push: for command_settle_cycles gait
+    // cycles after one, no catching step. Changes are measured from the last one that counted, so a
+    // command eased in a little at a time still starts the wait once it adds up
+    {
+        constexpr Scalar COMMAND_CHANGE = S(0.02);   // m/s at the feet
+        const Scalar change = std::hypot(requested_intent.forward - settle_reference.forward,
+                                         requested_intent.left - settle_reference.left) +
+                              std::abs(requested_intent.yaw - settle_reference.yaw) * trajectoryGen.maxBodyRadius();
+        if (change > COMMAND_CHANGE) {
+            settle_reference = requested_intent;
+            const size_t groups = std::max<size_t>(2, trajectoryGen.gaitState.config.size());
+            command_settle = p.command_settle_cycles * static_cast<Scalar>(groups) * p.phase_duration;
+        }
+        command_settle = std::max(S(0), command_settle - dt);
+    }
+
     // Too far for the shift to catch: step where the capture point is heading. Not with feet in a
     // line, as a trot's: that gait balances by stepping already, and placing its feet from its
     // dynamics needs them planned (preview control).
-    step_needed = p.capture_stepping && area && s.captureError.norm() > threshold &&
+    step_needed = p.capture_stepping && area && !(command_settle > 0) && s.captureError.norm() > threshold &&
         (s.predictedCaptureMargin < p.min_stability_margin || correction_saturated);
     if (step_needed) {
         // The swing lands when this phase ends, or a whole (fast) phase from now if none has begun
@@ -563,6 +580,8 @@ void GaitEngine::resetBalance() {
     correction_saturated = false;
     capture_noise = 0;
     feedback_time = 0;
+    command_settle = 0;
+    settle_reference = MotionIntent{};
     placement_error = Vec2::Zero();
     catching_step = false;
     step_needed = false;

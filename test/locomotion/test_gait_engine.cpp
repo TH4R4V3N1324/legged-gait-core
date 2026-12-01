@@ -1292,6 +1292,24 @@ TEST(GaitEngine, AHardShoveIsCaughtByStepping) {
     EXPECT_GT(meanFootX(robot) - before, 0.005);
 }
 
+TEST(GaitEngine, CatchingStepsWaitForANewCommandToSettle) {
+    // Setting off lurches the body before the walk catches up with the command, which looks like a
+    // push: for command_settle_cycles after a change, the shift corrects but no catching step is taken
+    auto stepsAsItSetsOff = [](Scalar cycles) {
+        GaitParams params = feedbackParams();
+        params.command_settle_cycles = cycles;
+        Robot robot = sensedRobot(params);
+        robot.engine.setVelocity({static_cast<Scalar>(0.05), 0, 0});
+        robot.push = gait_core::Vec3(15, 0, 0);
+        bool stepped = false;
+        runChecking(robot, 0.2, [&] { stepped = stepped || robot.engine.catchingStep(); });
+        robot.push = gait_core::Vec3::Zero();
+        return stepped;
+    };
+    EXPECT_TRUE(stepsAsItSetsOff(0)) << "without the wait, a hard shove as it sets off gets a catching step";
+    EXPECT_FALSE(stepsAsItSetsOff(1)) << "within a cycle of the command changing, it waits";
+}
+
 TEST(GaitEngine, WithoutFeedbackShovesAreIgnored) {
     Robot robot = sensedRobot(feedbackParams(false));
     robot.push = gait_core::Vec3(15, 0, 0);

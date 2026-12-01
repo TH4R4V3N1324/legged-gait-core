@@ -127,6 +127,11 @@ struct GaitParams {
                                                 // gait's usual wobble, over ~2 s), so only a push acts
     Scalar correction_max = Scalar(0.03);       // m, furthest the body shifts over its feet to correct
     bool capture_stepping = true;               // step where the capture point is heading when the shift can't catch it
+    // Gait cycles after the commanded velocity changes (setting off, stopping, starting to turn) in
+    // which no catching step is taken: the body lurches while the walk catches up with the new
+    // command, which the capture point reads as a push, and catching steps then would only add to
+    // it. The body shift still corrects meanwhile. 0 for none
+    Scalar command_settle_cycles = Scalar(1.0);
     Scalar catch_threshold = Scalar(0.01);      // m
     Scalar catch_settle_time = Scalar(1.0);     // s
 
@@ -654,6 +659,8 @@ private:
     bool correction_saturated = false;       // the shift is at correction_max or limited by the feet
     Scalar capture_noise = 0;                // m^2, the capture point error's running mean square (~2 s)
     Scalar feedback_time = 0;                // s it has been measuring since it last started (it learns before acting)
+    Scalar command_settle = 0;               // s left, after a change of command, before catching steps may start
+    MotionIntent settle_reference{};         // the command as it was at the last change that counted
     Vec2 placement_error = Vec2::Zero();     // m/s, the body's velocity less the command's, smoothed over ~a phase
     bool catching_step = false;              // stepping to where the capture point is heading
     bool step_needed = false;                // the capture point needs a step this tick
